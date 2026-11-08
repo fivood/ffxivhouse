@@ -35,9 +35,32 @@ public class DataStore
                     Source = HouseDataSource.Remote,
                     FetchedAt = DateTimeOffset.Now
                 };
+                // 网站数据晚到（启动时、断网后）：本地早先存下的那份当场补上，不用等下次扫描或重启
+                if (_local.TryGetValue(entry.Key, out var local)) Backfill(local.Data, entry);
             }
         }
         DataUpdated?.Invoke();
+    }
+
+    /// <summary>
+    /// 本地直报那份缺的，从已知的补回来：
+    /// - 抽签信息：整区扫描包里 State/EndTime/Participate 全是 0，只有点门牌才有
+    /// - 首次出现时间：插件只能填「扫描那一刻」。没抽签信息时阶段是按它推的，
+    ///   拿扫描时刻推，整服扫一遍就全被当成本轮中途才上架、显示准备中。取最早的那个
+    /// </summary>
+    private static void Backfill(HouseEntry entry, HouseEntry? known)
+    {
+        if (known == null) return;
+        if (entry.State == 0 && known.State != 0)
+        {
+            entry.State = known.State;
+            entry.EndTime = known.EndTime;
+            entry.Participate = known.Participate;
+            entry.Winner = known.Winner;
+            entry.UpdateTime = known.UpdateTime;
+        }
+        if (known.FirstSeen > 0 && (entry.FirstSeen <= 0 || known.FirstSeen < entry.FirstSeen))
+            entry.FirstSeen = known.FirstSeen;
     }
 
     public void MergeLocal(List<HouseEntry> entries)
@@ -49,23 +72,13 @@ public class DataStore
                 // 忽略无效条目（如插件测试推送）
                 if (entry.Server <= 0 || entry.Price <= 0 || entry.ID <= 0) continue;
 
-                // 整区扫描的包里没有抽签信息（State/EndTime/Participate 全是 0），
-                // 只有点门牌才有。直接覆盖会把网站那份带阶段的数据顶掉——
-                // 本地永远比远端「新」，于是桌面端反而比网页旧。缺什么就从已知的补回来
-                if (entry.State == 0)
-                {
-                    var known = Get(entry.Key)?.Data;
-                    if (known != null)
-                    {
-                        entry.State = known.State;
-                        entry.EndTime = known.EndTime;
-                        entry.Participate = known.Participate;
-                        entry.Winner = known.Winner;
-                        entry.UpdateTime = known.UpdateTime;
-                        if (entry.FirstSeen <= 0 || (known.FirstSeen > 0 && known.FirstSeen < entry.FirstSeen))
-                            entry.FirstSeen = known.FirstSeen;
-                    }
-                }
+                // 直接覆盖会把网站那份带阶段的数据顶掉——本地永远比远端「新」，
+                // 于是桌面端反而比网页旧。上一份本地的（可能点过门牌）和网站的都查一遍：
+                // 只查「较新的那份」会一直拿到本地自己，网站的首次出现时间就再也用不上
+                _local.TryGetValue(entry.Key, out var prev);
+                _remote.TryGetValue(entry.Key, out var remote);
+                Backfill(entry, prev?.Data);
+                Backfill(entry, remote?.Data);
 
                 entry.LastSeen = DateTimeOffset.Now.ToUnixTimeSeconds();
                 _local[entry.Key] = new HouseSnapshot
