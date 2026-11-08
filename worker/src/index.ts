@@ -251,11 +251,18 @@ async function getSales(env: Env, serverId: number): Promise<HouseEntry[]> {
   const nowSec = Math.floor(Date.now() / 1000);
   if (cached && nowSec - cached.fetchedAt < CACHE_TTL_SEC) return cached.entries;
 
-  const resp = await fetch(`${API_BASE}/api/sales?server=${serverId}`, {
-    headers: { 'User-Agent': UA },
-  });
-  if (!resp.ok) throw new Error(`sales API ${resp.status}`);
-  const entries = (await resp.json()) as HouseEntry[];
+  let entries: HouseEntry[];
+  try {
+    const resp = await fetch(`${API_BASE}/api/sales?server=${serverId}`, {
+      headers: { 'User-Agent': UA },
+    });
+    if (!resp.ok) throw new Error(`sales API ${resp.status}`);
+    entries = (await resp.json()) as HouseEntry[];
+  } catch (e) {
+    // 售楼中心偶尔连不上：有旧缓存（最多一天）就先用着，阶段是按 EndTime/周期推的，旧几分钟不碍事
+    if (cached) return cached.entries;
+    throw e;
+  }
   await env.KV.put(cacheKey, JSON.stringify({ fetchedAt: nowSec, entries }), { expirationTtl: 86400 });
   return entries;
 }
@@ -1739,6 +1746,8 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
     try {
       const nowSec = Math.floor(Date.now() / 1000);
       const entries = await getSales(env, server);
+      // raw=1：原样转发售楼中心的数据（带 5 分钟缓存），桌面端直连超时时拿它兜底
+      if (url.searchParams.get('raw') === '1') return json(entries);
       const reports = await getReports(env, server);
       return json(entries.map(h => {
         const phase = getPhase(h, nowSec);

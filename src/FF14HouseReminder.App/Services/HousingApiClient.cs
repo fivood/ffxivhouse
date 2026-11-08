@@ -22,12 +22,24 @@ public class HousingApiClient : IDisposable
         _http.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
     }
 
-    /// <summary>获取指定服务器当前在售房屋列表</summary>
+    /// <summary>直连超时/出错时的后备：自家 Worker 原样转发的同一份数据（它带 5 分钟缓存，连不上上游时还有旧缓存）</summary>
+    private const string FallbackUrl = "https://ff14.70015.net/api/sales?raw=1&server=";
+
+    /// <summary>
+    /// 获取指定服务器当前在售房屋列表。直连售楼中心经常超时（曾连着两天拿不到），
+    /// 拿不到就换自家 Worker 再试一次——不然插件扫描填的「首次出现时间」没人纠正，阶段全推错
+    /// </summary>
     public async Task<List<HouseEntry>> GetSalesAsync(int serverId, CancellationToken ct = default)
     {
-        var result = await _http.GetFromJsonAsync<List<HouseEntry>>(
-            $"/api/sales?server={serverId}", ct);
-        return result ?? [];
+        try
+        {
+            return await _http.GetFromJsonAsync<List<HouseEntry>>($"/api/sales?server={serverId}", ct) ?? [];
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            Logger.Warn($"直连售楼中心失败（{ex.GetType().Name}），改从云端取服务器 {serverId}");
+            return await _http.GetFromJsonAsync<List<HouseEntry>>(FallbackUrl + serverId, ct) ?? [];
+        }
     }
 
     /// <summary>获取指定服务器数据全量更新时间</summary>
