@@ -27,6 +27,12 @@ public class WatchItem
     /// </summary>
     public DateTimeOffset? DepositDeadline { get; set; }
 
+    /// <summary>游戏里报名、插件自动记的：不能删、不能改回计划抽，确认开奖结果后由云端清除</summary>
+    public bool Auto { get; set; }
+
+    /// <summary>已确认中签（公示期内还要去确认归属）</summary>
+    public bool Won { get; set; }
+
     [JsonIgnore]
     public HouseKey Key => new(Server, Area, Slot, Id);
 

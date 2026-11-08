@@ -58,7 +58,9 @@ public partial class WatchViewModel : ObservableObject
     [ObservableProperty] private string _entryNoInput = "";
 
     /// <summary>能切换、且不在填号码时，才显示那个按钮</summary>
-    public bool ShowModeButton => CanToggleMode && !Asking;
+    public bool ShowModeButton => CanToggleMode && !Asking && !Item.Auto;
+    /// <summary>游戏里报名自动记的不给删：确认开奖结果（插件或网页）后云端自己清</summary>
+    public bool CanRemove => !Item.Auto;
     partial void OnAskingChanged(bool value) => OnPropertyChanged(nameof(ShowModeButton));
     partial void OnCanToggleModeChanged(bool value) => OnPropertyChanged(nameof(ShowModeButton));
 
@@ -73,7 +75,8 @@ public partial class WatchViewModel : ObservableObject
     /// <summary>已抽选人数（只有卫月插件点过门牌才有）</summary>
     [ObservableProperty] private string _participateText = "";
 
-    public string ModeText => (Item.Mode == WatchMode.Planned ? "计划抽" : "已报名")
+    public string ModeText => (Item.Won ? "🎉 已中签，公示期内记得确认归属"
+            : Item.Auto ? "🎮 已报名" : Item.Mode == WatchMode.Planned ? "计划抽" : "已报名")
         + (Item.EntryNo.Length > 0 ? $" #{Item.EntryNo}" : "");
     public string ToggleModeText => Item.Mode == WatchMode.Planned ? "抽了" : "✔ 改回计划抽";
     public string SizeName => GameData.GetSizeName(GameData.GetSize(Item.Area, Item.Id));

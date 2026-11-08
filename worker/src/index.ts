@@ -88,7 +88,16 @@ interface WatchItem {
   entryNo?: string;
   /** 本轮公示期结束时间：cron 在公示期看到时记下，过了就说明这批开完奖了，从关注里拿掉 */
   resultsEnd?: number;
+  /**
+   * 游戏里报名、插件自动记的（当期真抽了的那几套）。不能删、不能改回计划抽，
+   * 确认开奖结果（插件认出落选/中签消息，或网页上点「落选了/中签了」）才清除
+   */
+  auto?: boolean;
+  /** 已确认中签：公示期内还要去确认归属，所以先留着，公示期结束就清掉（中签不退抽签金） */
+  won?: boolean;
 }
+
+const AUTO_LOCKED = '这套是游戏里报名自动记的，确认开奖结果（落选/中签）后会自动清除，不能手动删或改';
 
 /** 我的房产（炸房提醒）：手动登记 + 进房打卡 */
 interface HomeEntry {
@@ -946,7 +955,8 @@ ${r.msg}`);
         const w = sub.items[i];
         const serverName = ALL_SERVERS.find(s => s.id === w.server)?.name ?? `${w.server}`;
         const pos = `${i + 1}. ${serverName} ${AREA_NAMES[w.area]} ${w.slot + 1}区 ${w.id}号 [${SIZE_NAMES[sizeOf(w.area, w.id)] ?? '?'}]`;
-        const modeText = (w.mode === 0 ? '计划抽' : '已报名') + (w.entryNo ? ` #${w.entryNo}` : '');
+        const modeText = (w.won ? '🎉 已中签，公示期内记得确认归属' : w.mode === 0 ? '计划抽' : '已报名')
+          + (w.entryNo ? ` #${w.entryNo}` : '') + (w.auto ? ' · 🎮 游戏内报名' : '');
         try {
           const sales = await getSales(env, w.server);
           const house = sales.find(h => h.Area === w.area && h.Slot === w.slot && h.ID === w.id);
@@ -972,6 +982,10 @@ ${r.msg}`);
         return;
       }
       const item = sub.items[n - 1];
+      if (item.auto) {
+        await tgSend(env, chatId, AUTO_LOCKED + '。');
+        return;
+      }
       item.mode = item.mode === 0 ? 1 : 0;
       // /mode 序号 号码 —— 号码是游戏里报名后给的申请号，纯备忘，可不填
       item.entryNo = item.mode === 1 ? (args[1] ?? '').trim().slice(0, 16) || undefined : undefined;
@@ -987,6 +1001,10 @@ ${r.msg}`);
       const sub = await getSub(env, chatId);
       if (Number.isNaN(n) || n < 1 || n > sub.items.length) {
         await tgSend(env, chatId, `格式：/unwatch 序号（1-${sub.items.length}，序号见 /list）`);
+        return;
+      }
+      if (sub.items[n - 1].auto) {
+        await tgSend(env, chatId, AUTO_LOCKED + '。也可以在网页面板里点「落选了/中签了」确认。');
         return;
       }
       sub.items.splice(n - 1, 1);
@@ -1494,7 +1512,7 @@ async function runReminders(env: Env, fullScan: boolean): Promise<void> {
     for (const w of sub.items) {
       if (!w.resultsEnd || nowSec < w.resultsEnd) { ongoing.push(w); continue; }
       dirty = true;
-      if (w.mode === 1 && (w.depositDeadline ?? 0) > nowSec) (sub.deposits ??= []).push(w);
+      if (w.mode === 1 && !w.won && (w.depositDeadline ?? 0) > nowSec) (sub.deposits ??= []).push(w);
     }
     sub.items = ongoing;
     const deposits = sub.deposits ?? [];
@@ -1685,6 +1703,7 @@ async function enrichWatch(env: Env, sub: UserSub): Promise<unknown[]> {
       server: w.server, serverName, area: w.area, areaName: AREA_NAMES[w.area],
       slot: w.slot, slotNo: w.slot + 1, id: w.id,
       size: SIZE_NAMES[sizeOf(w.area, w.id)] ?? '?', mode: w.mode, entryNo: w.entryNo ?? '',
+      auto: !!w.auto, won: !!w.won,
       depositDeadline: w.depositDeadline ?? 0,   // 房子下架后也还要提醒，插件游戏内提醒用
     };
     try {
@@ -1800,6 +1819,7 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
         server: d.server, serverName: ALL_SERVERS.find(s => s.id === d.server)?.name ?? `${d.server}`,
         area: d.area, areaName: AREA_NAMES[d.area], slot: d.slot, slotNo: d.slot + 1, id: d.id,
         size: SIZE_NAMES[sizeOf(d.area, d.id)] ?? '?', entryNo: d.entryNo ?? '', depositDeadline: d.depositDeadline ?? 0,
+        auto: !!d.auto,
       })),
     });
   }
@@ -1827,22 +1847,25 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
     const chatId = await checkAuthBody(env, body);
     if (chatId == null) return json({ error: '未绑定或令牌无效' }, 401);
     const sub = await getSub(env, chatId);
-    const before = sub.items.length;
-    sub.items = sub.items.filter(i =>
-      !(i.server === body.server && i.area === body.area && i.slot === body.slot && i.id === body.id));
-    if (sub.items.length === before) return json({ error: '未找到该关注项' }, 404);
+    const target = sub.items.find(i => i.server === body.server && i.area === body.area && i.slot === body.slot && i.id === body.id);
+    if (!target) return json({ error: '未找到该关注项' }, 404);
+    if (target.auto) return json({ error: AUTO_LOCKED }, 403);
+    sub.items = sub.items.filter(i => i !== target);
     await saveSub(env, sub);
     return json({ ok: true });
   }
 
   if (path === '/api/mode' && request.method === 'POST') {
-    const body = (await request.json()) as { u?: number; k?: string; server?: number; area?: number; slot?: number; id?: number; mode?: number; entryNo?: string };
+    const body = (await request.json()) as { u?: number; k?: string; server?: number; area?: number; slot?: number; id?: number; mode?: number; entryNo?: string; auto?: boolean };
     const chatId = await checkAuthBody(env, body);
     if (chatId == null) return json({ error: '未绑定或令牌无效' }, 401);
     const sub = await getSub(env, chatId);
     const item = sub.items.find(i =>
       i.server === body.server && i.area === body.area && i.slot === body.slot && i.id === body.id);
     if (!item) return json({ error: '未找到该关注项' }, 404);
+    // 插件看到报名消息时带 auto：从此锁住。之后只有插件自己（同样带 auto）能改
+    if (item.auto && body.auto !== true) return json({ error: AUTO_LOCKED }, 403);
+    if (body.auto === true && body.mode === 1) { item.auto = true; delete item.won; }
     const was = { mode: item.mode, entryNo: item.entryNo };
     // 带 mode 就是明确指定（插件/桌面端用，重复调用结果一样）；不带才是切换
     item.mode = body.mode === 0 || body.mode === 1 ? body.mode : item.mode === 0 ? 1 : 0;
@@ -1853,6 +1876,32 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
     if (item.mode === 1 && (was.mode !== 1 || was.entryNo !== item.entryNo))
       await pushEntered(env, sub, item);
     return json({ ok: true, mode: item.mode });
+  }
+
+  // 确认开奖结果：插件认出落选/中签消息时调，网页上「落选了/中签了」按钮也调（游戏里的措辞没见过实物，留个手动出口）
+  if (path === '/api/result' && request.method === 'POST') {
+    const body = (await request.json()) as { u?: number; k?: string; server?: number; area?: number; slot?: number; id?: number; won?: boolean };
+    const chatId = await checkAuthBody(env, body);
+    if (chatId == null) return json({ error: '未绑定或令牌无效' }, 401);
+    const sub = await getSub(env, chatId);
+    const match = (i: WatchItem) => i.server === body.server && i.area === body.area && i.slot === body.slot && i.id === body.id;
+    const item = sub.items.find(match);
+    const deposit = sub.deposits?.find(match);
+    if (!item && !deposit) return json({ error: '未找到该关注项' }, 404);
+
+    // 落选：去门牌确认时抽签金就退了，待领回那条也一并清掉。
+    // 自动记的直接清除；手动关注的改回计划抽，下一轮照样提醒
+    // 中签：公示期内还得确认归属，先标上、留着提醒；已过公示期（在待领回里）的直接清掉
+    let removed = false;
+    if (deposit) { sub.deposits = sub.deposits!.filter(d => d !== deposit); removed = true; }
+    if (item) {
+      if (body.won === true) item.won = true;
+      else if (item.auto) { sub.items = sub.items.filter(i => i !== item); removed = true; }
+      else { item.mode = 0; item.entryNo = undefined; }
+    }
+    if (sub.deposits?.length === 0) delete sub.deposits;
+    await saveSub(env, sub);
+    return json({ ok: true, removed });
   }
 
   // 插件逛房区时上报整区 60 块地的归属。

@@ -312,6 +312,7 @@
                                             CommandParameter="{Binding}"/>
                                 </StackPanel>
                                 <Button Content="🗑" Style="{StaticResource RetroBtn}" ToolTip="移除关注"
+                                        Visibility="{Binding CanRemove, Converter={StaticResource BoolToVis}}"
                                         Command="{Binding DataContext.RemoveWatchCommand,
                                             RelativeSource={RelativeSource AncestorType=ListBox}}"
                                         CommandParameter="{Binding}"/>

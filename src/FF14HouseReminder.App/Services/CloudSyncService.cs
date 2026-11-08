@@ -58,6 +58,8 @@ public class CloudSyncService : IDisposable
         public int Id { get; set; }
         public int Mode { get; set; }
         public string EntryNo { get; set; } = "";
+        public bool Auto { get; set; }
+        public bool Won { get; set; }
     }
 
     private class CloudHome
@@ -99,13 +101,16 @@ public class CloudSyncService : IDisposable
                 Server = (int)w.Server, Area = w.Area, Slot = w.Slot, Id = w.Id,
                 Mode = w.Mode == 1 ? WatchMode.Participated : WatchMode.Planned,
                 EntryNo = w.EntryNo,
+                Auto = w.Auto,
+                Won = w.Won,
             };
             if (oldWatches.TryGetValue(item.Key, out var old))
             {
                 item.FiredReminders = old.FiredReminders;
                 item.DepositDeadline = old.DepositDeadline;
                 item.Note = old.Note;
-                if (old.Mode != item.Mode || old.EntryNo != item.EntryNo) changed = true;
+                if (old.Mode != item.Mode || old.EntryNo != item.EntryNo || old.Auto != item.Auto || old.Won != item.Won)
+                    changed = true;
             }
             else changed = true;
             watches.Add(item);

@@ -470,6 +470,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void RemoveWatch(WatchViewModel item)
     {
+        if (item.Item.Auto) return;   // 游戏里报名自动记的：按钮已藏，云端也会拒，这里再挡一道
         _config.Config.WatchList.RemoveAll(w => w.Key == item.Item.Key);
         _config.Save();
         SyncUp(c => c.RemoveWatchAsync(item.Item.Key));
