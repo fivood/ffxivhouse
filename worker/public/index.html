@@ -696,7 +696,7 @@ function renderWatch() {
   const el = $('watchList');
   // 每轮公示期一结束，云端就把这批从关注里拿掉；报过名的挪到这里，提醒去领回抽签金
   const depo = myDeposits.length ? `<div class="item"><div class="meta">💰 已开奖、抽签金待领回（不中签也要去点门牌确认）</div>`
-    + myDeposits.map(d => `<div>${d.serverName} ${d.areaName} ${d.slotNo}区 ${d.id}号${d.entryNo ? ` #${d.entryNo}` : ''}`
+    + myDeposits.map(d => `<div>${d.serverName} ${d.areaName} ${d.slotNo}区 ${d.id}号${d.entryNo ? ` #${d.entryNo}` : ''}${d.who ? `（${d.who}）` : ''}`
       + ` <span class="meta">${fmtDate(d.depositDeadline)} 前</span>`
       + ` <button class="icon-btn" onclick="confirmResult('${watchKey(d)}', false)" title="去门牌领回了">已领回</button></div>`).join('') + `</div>` : '';
   if (!myWatches.length) { el.innerHTML = '<div class="empty">还没有关注，去下面挑一套</div>' + depo; return; }
@@ -958,7 +958,7 @@ function modeCtl(w) {
   // 游戏里报名、插件自动记的：不能删不能改，只能确认开奖结果（公示期才有结果）
   if (w.auto) {
     if (w.won) return `<span class="badge">🎉 已中签</span>`;
-    const tag = `<span class="badge" title="游戏里报名时插件自动记的，确认开奖结果后自动清除">🎮 已报名${w.entryNo ? ' #' + w.entryNo : ''}</span>`;
+    const tag = `<span class="badge" title="游戏里报名时插件自动记的，确认开奖结果后自动清除">🎮 已报名${w.entryNo ? ' #' + w.entryNo : ''}${w.who ? ' · ' + w.who : ''}</span>`;
     return w.state === 2 ? tag + resultBtns(key) : tag;
   }
   if (w.state !== 1) return `<span class="badge">${w.mode === 1 ? '已报名' : '计划抽'}</span>`;

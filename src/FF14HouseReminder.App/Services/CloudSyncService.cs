@@ -60,6 +60,7 @@ public class CloudSyncService : IDisposable
         public string EntryNo { get; set; } = "";
         public bool Auto { get; set; }
         public bool Won { get; set; }
+        public string Who { get; set; } = "";
     }
 
     private class CloudHome
@@ -103,13 +104,14 @@ public class CloudSyncService : IDisposable
                 EntryNo = w.EntryNo,
                 Auto = w.Auto,
                 Won = w.Won,
+                Who = w.Who,
             };
             if (oldWatches.TryGetValue(item.Key, out var old))
             {
                 item.FiredReminders = old.FiredReminders;
                 item.DepositDeadline = old.DepositDeadline;
                 item.Note = old.Note;
-                if (old.Mode != item.Mode || old.EntryNo != item.EntryNo || old.Auto != item.Auto || old.Won != item.Won)
+                if (old.Mode != item.Mode || old.EntryNo != item.EntryNo || old.Auto != item.Auto || old.Won != item.Won || old.Who != item.Who)
                     changed = true;
             }
             else changed = true;
@@ -176,6 +178,14 @@ public class CloudSyncService : IDisposable
     // ── 增删改：一律先调 API，调用方随后 PullAsync ──
     public Task<bool> AddWatchAsync(HouseKey k, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/watch", Body(k), ct);
+
+    /// <summary>确认开奖结果：落选 → 游戏里报名自动记的那条清除；中签 → 标上，买下后云端自己清</summary>
+    public Task<bool> ConfirmResultAsync(HouseKey k, bool won, CancellationToken ct = default)
+    {
+        var body = Body(k);
+        body["won"] = won;
+        return SendAsync(HttpMethod.Post, "/api/result", body, ct);
+    }
 
     public Task<bool> RemoveWatchAsync(HouseKey k, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Delete, "/api/watch", Body(k), ct);

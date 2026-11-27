@@ -467,6 +467,31 @@ public partial class MainViewModel : ObservableObject
         RefreshAll();
     }
 
+    /// <summary>
+    /// 确认开奖结果（游戏里报名自动记的那条）。插件认不出开奖消息时就靠这个：
+    /// 落选 → 清除；中签 → 标上，已经买下的云端下一轮就清
+    /// </summary>
+    [RelayCommand]
+    private void ConfirmLost(WatchViewModel item)
+    {
+        if (MessageBox.Show($"确认「{item.DisplayName}」落选？会从关注里清除（抽签金去门牌看结果时就退了）。", "确认落选",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        _config.Config.WatchList.RemoveAll(w => w.Key == item.Item.Key);
+        _config.Save();
+        SyncUp(c => c.ConfirmResultAsync(item.Item.Key, false));
+        _reminders.Recompute();
+        RefreshAll();
+    }
+
+    [RelayCommand]
+    private void ConfirmWon(WatchViewModel item)
+    {
+        item.Item.Won = true;
+        _config.Save();
+        SyncUp(c => c.ConfirmResultAsync(item.Item.Key, true));
+        RefreshAll();
+    }
+
     [RelayCommand]
     private void RemoveWatch(WatchViewModel item)
     {

@@ -62,7 +62,13 @@ public partial class WatchViewModel : ObservableObject
     /// <summary>游戏里报名自动记的不给删：确认开奖结果（插件或网页）后云端自己清</summary>
     public bool CanRemove => !Item.Auto;
     partial void OnAskingChanged(bool value) => OnPropertyChanged(nameof(ShowModeButton));
-    partial void OnCanToggleModeChanged(bool value) => OnPropertyChanged(nameof(ShowModeButton));
+    partial void OnCanToggleModeChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowModeButton));
+        OnPropertyChanged(nameof(ShowResultButtons));
+    }
+    /// <summary>游戏里报名自动记的、申请期已过还没确认结果：给「落选了/中签了」，这是清掉它的唯一出口</summary>
+    public bool ShowResultButtons => Item.Auto && !Item.Won && !CanToggleMode;
 
     public WatchViewModel(WatchItem item, DataStore store, ReminderEngine reminders, DateTimeOffset now)
     {
@@ -77,7 +83,8 @@ public partial class WatchViewModel : ObservableObject
 
     public string ModeText => (Item.Won ? "🎉 已中签，公示期内记得确认归属"
             : Item.Auto ? "🎮 已报名" : Item.Mode == WatchMode.Planned ? "计划抽" : "已报名")
-        + (Item.EntryNo.Length > 0 ? $" #{Item.EntryNo}" : "");
+        + (Item.EntryNo.Length > 0 ? $" #{Item.EntryNo}" : "")
+        + (Item.Who.Length > 0 ? $" · {Item.Who}" : "");
     public string ToggleModeText => Item.Mode == WatchMode.Planned ? "抽了" : "✔ 改回计划抽";
     public string SizeName => GameData.GetSizeName(GameData.GetSize(Item.Area, Item.Id));
 

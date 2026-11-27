@@ -95,6 +95,8 @@ interface WatchItem {
   auto?: boolean;
   /** 已确认中签：公示期内还要去确认归属，所以先留着，公示期结束就清掉（中签不退抽签金） */
   won?: boolean;
+  /** 哪个角色报的名（插件报上来的角色名）。看结果、领抽签金都得换回那个角色去门牌 */
+  who?: string;
 }
 
 const AUTO_LOCKED = '这套是游戏里报名自动记的，确认开奖结果（落选/中签）后会自动清除，不能手动删或改';
@@ -941,7 +943,7 @@ ${r.msg}`);
       const sub = await getSub(env, chatId);
       const depositLines = (sub.deposits ?? []).map(d => {
         const serverName = ALL_SERVERS.find(s => s.id === d.server)?.name ?? `${d.server}`;
-        return `· ${serverName} ${AREA_NAMES[d.area]} ${d.slot + 1}区 ${d.id}号${d.entryNo ? ` #${d.entryNo}` : ''}`
+        return `· ${serverName} ${AREA_NAMES[d.area]} ${d.slot + 1}区 ${d.id}号${d.entryNo ? ` #${d.entryNo}` : ''}${d.who ? `（${d.who}）` : ''}`
           + ` — ${fmtTime(d.depositDeadline ?? 0)} 前点门牌领回`;
       });
       const depositText = depositLines.length
@@ -956,7 +958,7 @@ ${r.msg}`);
         const serverName = ALL_SERVERS.find(s => s.id === w.server)?.name ?? `${w.server}`;
         const pos = `${i + 1}. ${serverName} ${AREA_NAMES[w.area]} ${w.slot + 1}区 ${w.id}号 [${SIZE_NAMES[sizeOf(w.area, w.id)] ?? '?'}]`;
         const modeText = (w.won ? '🎉 已中签，公示期内记得确认归属' : w.mode === 0 ? '计划抽' : '已报名')
-          + (w.entryNo ? ` #${w.entryNo}` : '') + (w.auto ? ' · 🎮 游戏内报名' : '');
+          + (w.entryNo ? ` #${w.entryNo}` : '') + (w.auto ? ` · 🎮 ${w.who || '游戏内报名'}` : '');
         try {
           const sales = await getSales(env, w.server);
           const house = sales.find(h => h.Area === w.area && h.Slot === w.slot && h.ID === w.id);
@@ -1678,6 +1680,7 @@ async function pushEntered(env: Env, sub: UserSub, w: WatchItem): Promise<void> 
   const size = SIZE_NAMES[sizeOf(w.area, w.id)] ?? '?';
   let body = `${serverName} ${AREA_NAMES[w.area]} ${w.slot + 1}区 ${w.id}号 [${size}]`;
   if (w.entryNo) body += `\n申请号码 #${w.entryNo}`;
+  if (w.who) body += `\n报名角色：${w.who}`;
   try {
     const house = (await getSales(env, w.server))
       .find(h => h.Area === w.area && h.Slot === w.slot && h.ID === w.id);
@@ -1709,7 +1712,7 @@ async function enrichWatch(env: Env, sub: UserSub): Promise<unknown[]> {
       server: w.server, serverName, area: w.area, areaName: AREA_NAMES[w.area],
       slot: w.slot, slotNo: w.slot + 1, id: w.id,
       size: SIZE_NAMES[sizeOf(w.area, w.id)] ?? '?', mode: w.mode, entryNo: w.entryNo ?? '',
-      auto: !!w.auto, won: !!w.won,
+      auto: !!w.auto, won: !!w.won, who: w.who ?? '',
       depositDeadline: w.depositDeadline ?? 0,   // 房子下架后也还要提醒，插件游戏内提醒用
     };
     try {
@@ -1825,7 +1828,7 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
         server: d.server, serverName: ALL_SERVERS.find(s => s.id === d.server)?.name ?? `${d.server}`,
         area: d.area, areaName: AREA_NAMES[d.area], slot: d.slot, slotNo: d.slot + 1, id: d.id,
         size: SIZE_NAMES[sizeOf(d.area, d.id)] ?? '?', entryNo: d.entryNo ?? '', depositDeadline: d.depositDeadline ?? 0,
-        auto: !!d.auto,
+        auto: !!d.auto, who: d.who ?? '',
       })),
     });
   }
@@ -1862,7 +1865,7 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
   }
 
   if (path === '/api/mode' && request.method === 'POST') {
-    const body = (await request.json()) as { u?: number; k?: string; server?: number; area?: number; slot?: number; id?: number; mode?: number; entryNo?: string; auto?: boolean };
+    const body = (await request.json()) as { u?: number; k?: string; server?: number; area?: number; slot?: number; id?: number; mode?: number; entryNo?: string; auto?: boolean; who?: string };
     const chatId = await checkAuthBody(env, body);
     if (chatId == null) return json({ error: '未绑定或令牌无效' }, 401);
     const sub = await getSub(env, chatId);
@@ -1871,7 +1874,11 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
     if (!item) return json({ error: '未找到该关注项' }, 404);
     // 插件看到报名消息时带 auto：从此锁住。之后只有插件自己（同样带 auto）能改
     if (item.auto && body.auto !== true) return json({ error: AUTO_LOCKED }, 403);
-    if (body.auto === true && body.mode === 1) { item.auto = true; delete item.won; }
+    if (body.auto === true && body.mode === 1) {
+      item.auto = true;
+      delete item.won;
+      if (body.who) item.who = String(body.who).slice(0, 24);
+    }
     const was = { mode: item.mode, entryNo: item.entryNo };
     // 带 mode 就是明确指定（插件/桌面端用，重复调用结果一样）；不带才是切换
     item.mode = body.mode === 0 || body.mode === 1 ? body.mode : item.mode === 0 ? 1 : 0;

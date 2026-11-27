@@ -311,6 +311,19 @@
                                                 RelativeSource={RelativeSource AncestorType=ListBox}}"
                                             CommandParameter="{Binding}"/>
                                 </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3"
+                                            Visibility="{Binding ShowResultButtons, Converter={StaticResource BoolToVis}}">
+                                    <Button Content="落选了" Style="{StaticResource RetroBtn}" Margin="0,0,3,0"
+                                            ToolTip="去门牌看过了，没中（抽签金已领回）。确认后从关注里清除"
+                                            Command="{Binding DataContext.ConfirmLostCommand,
+                                                RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                            CommandParameter="{Binding}"/>
+                                    <Button Content="中签了" Style="{StaticResource RetroBtn}"
+                                            ToolTip="中签了。买下后会自动清除，没买的话公示期内记得确认归属"
+                                            Command="{Binding DataContext.ConfirmWonCommand,
+                                                RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                            CommandParameter="{Binding}"/>
+                                </StackPanel>
                                 <Button Content="🗑" Style="{StaticResource RetroBtn}" ToolTip="移除关注"
                                         Visibility="{Binding CanRemove, Converter={StaticResource BoolToVis}}"
                                         Command="{Binding DataContext.RemoveWatchCommand,

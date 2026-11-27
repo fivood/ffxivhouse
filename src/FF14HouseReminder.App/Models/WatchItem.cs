@@ -33,6 +33,9 @@ public class WatchItem
     /// <summary>已确认中签（公示期内还要去确认归属）</summary>
     public bool Won { get; set; }
 
+    /// <summary>哪个角色报的名（游戏里报名时插件报上来的）</summary>
+    public string Who { get; set; } = "";
+
     [JsonIgnore]
     public HouseKey Key => new(Server, Area, Slot, Id);
 
