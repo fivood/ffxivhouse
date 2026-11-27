@@ -29,6 +29,9 @@ public partial class RisingStonesLoginWindow : Window
     public RisingStonesLoginWindow()
     {
         InitializeComponent();
+        // 石之家的登录页要的地方比 1000×720 大，按钮会落在视口外；放大，但别超出屏幕工作区
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width - 40);
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height - 40);
         Loaded += async (_, _) => await StartAsync();
         Closed += (_, _) => { _poll.Stop(); _client.Dispose(); };
     }
