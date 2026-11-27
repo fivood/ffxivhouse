@@ -28,6 +28,13 @@
     </UserControl.Resources>
 
     <Border BorderBrush="#ABABA0" BorderThickness="1,0,0,0">
+      <DockPanel>
+        <!-- 保存按钮钉在底部：设置一长，放在滚动区最后就得往下拉才看得到 -->
+        <Border DockPanel.Dock="Bottom" Background="#EBEBE4" BorderBrush="#ABABA0" BorderThickness="0,1,0,0"
+                Padding="12,6">
+            <Button Content="保存并关闭" Style="{StaticResource Btn}" Background="#8B8B5E" Foreground="White"
+                    HorizontalAlignment="Right" Margin="0" Click="Save_Click"/>
+        </Border>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="12">
 
@@ -154,10 +161,8 @@
                 <TextBlock Text="── 关于" Style="{StaticResource H}"/>
                 <TextBlock TextWrapping="Wrap" Foreground="#8A8A80"
                            Text="数据来源：艾欧泽亚售楼中心 house.ffxiv.cyou（玩家上报数据，可能存在延迟）。本工具与 Square Enix、盛趣游戏无关。"/>
-
-                <Button Content="保存并关闭" Style="{StaticResource Btn}" Background="#8B8B5E" Foreground="White"
-                        HorizontalAlignment="Right" Margin="0,12,0,4" Click="Save_Click"/>
             </StackPanel>
         </ScrollViewer>
+      </DockPanel>
     </Border>
 </UserControl>
