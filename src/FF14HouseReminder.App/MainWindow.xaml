@@ -4,7 +4,7 @@
         xmlns:vm="clr-namespace:FF14HouseReminder.ViewModels"
         xmlns:local="clr-namespace:FF14HouseReminder"
         xmlns:views="clr-namespace:FF14HouseReminder.Views"
-        Title="抽房了吗" Width="400" Height="780" MinWidth="360" MinHeight="500"
+        Title="抽房了吗" Width="440" Height="780" MinWidth="360" MinHeight="500"
         WindowStartupLocation="CenterScreen"
         Topmost="{Binding AlwaysOnTop}"
         Background="#D8D8CF" Foreground="#3F3F38" FontSize="12"

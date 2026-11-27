@@ -7,7 +7,7 @@ namespace FF14HouseReminder;
 
 public partial class MainWindow : Window
 {
-    private const double CollapsedWidth = 400;
+    private const double CollapsedWidth = 440;   // 「我的房产」一行六个按钮（含删除）要放得下，400 会把删除挤到第二行
     private const double SidePanelWidth = 390;
 
     private readonly DispatcherTimer _ticker;
