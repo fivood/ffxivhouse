@@ -31,7 +31,15 @@ public static class RisingStonesSync
 
         foreach (var acc in accounts)
         {
-            var ch = await client.GetCharacterAsync(acc, null, ct);
+            // 一个账号出错（超时、返回怪格式）别拖垮后面的账号
+            RisingStonesCharacter? ch;
+            try { ch = await client.GetCharacterAsync(acc, null, ct); }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                Logger.Error($"读取石之家账号 {Name(acc)} 失败", ex);
+                lines.Add($"{Name(acc)}：读取出错（{ex.GetType().Name}），稍后再试");
+                continue;
+            }
             if (ch == null)
             {
                 // 读不到就等于炸房告警这条路断了，而且是静默断的，必须吼一声

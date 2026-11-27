@@ -60,8 +60,10 @@ public class RisingStonesClient : IDisposable
     /// </summary>
     public async Task<RisingStonesCharacter?> GetCharacterAsync(RisingStonesAccount account, string? uuid = null, CancellationToken ct = default)
     {
-        var data = (await GetUserInfoAsync(account, uuid, ct))?["data"];
-        var detail = data?["characterDetail"]?.AsArray()?.FirstOrDefault();
+        // 登录过期时是 {code:10403, msg:"请先登录", data:[]}——data 是空数组不是对象，
+        // 直接按对象取字段会抛异常，一个过期账号就把整轮刷新连同后面的账号一起拖垮。当成读不到
+        var data = (await GetUserInfoAsync(account, uuid, ct)) is JsonObject root ? root["data"] as JsonObject : null;
+        var detail = (data?["characterDetail"] as JsonArray)?.FirstOrDefault() as JsonObject;
         if (data == null || detail == null) return null;
 
         var houseText = detail["house_info"]?.ToString() ?? "";
