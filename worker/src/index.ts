@@ -1510,6 +1510,12 @@ async function runReminders(env: Env, fullScan: boolean): Promise<void> {
     // 报过名的还欠一个抽签金返还提醒，挪进 deposits 接着提醒；没报名的直接丢
     const ongoing: WatchItem[] = [];
     for (const w of sub.items) {
+      // 中签、而且已经不在在售列表里了＝已经买下了，不用等公示期结束（售楼数据拿不到时不判，免得误清）
+      const sales = salesByServer.get(w.server);
+      if (w.won && sales && !sales.some(h => h.Area === w.area && h.Slot === w.slot && h.ID === w.id)) {
+        dirty = true;
+        continue;
+      }
       if (!w.resultsEnd || nowSec < w.resultsEnd) { ongoing.push(w); continue; }
       dirty = true;
       if (w.mode === 1 && !w.won && (w.depositDeadline ?? 0) > nowSec) (sub.deposits ??= []).push(w);
