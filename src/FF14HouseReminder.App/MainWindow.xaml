@@ -265,12 +265,12 @@
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock FontWeight="Bold" FontSize="13">
+                                <TextBlock FontWeight="Bold" FontSize="13" TextWrapping="Wrap">
                                     <Run Text="{Binding DisplayName, Mode=OneWay}"/>
                                     <Run Text="{Binding SizeName, Mode=OneWay}" Foreground="#8B8B5E"/>
                                     <Run Text="{Binding ModeText, Mode=OneWay}" Foreground="#4C7A34"/>
                                 </TextBlock>
-                                <TextBlock Margin="0,6,0,0">
+                                <TextBlock Margin="0,6,0,0" TextWrapping="Wrap">
                                     <Run Text="{Binding StateText, Mode=OneWay}"
                                          Foreground="{Binding StateColor}" FontWeight="Bold"/>
                                     <Run Text="  "/>
@@ -311,9 +311,9 @@
                                                 RelativeSource={RelativeSource AncestorType=ListBox}}"
                                             CommandParameter="{Binding}"/>
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3"
+                                <StackPanel Margin="0,0,0,3"
                                             Visibility="{Binding ShowResultButtons, Converter={StaticResource BoolToVis}}">
-                                    <Button Content="落选了" Style="{StaticResource RetroBtn}" Margin="0,0,3,0"
+                                    <Button Content="落选了" Style="{StaticResource RetroBtn}" Margin="0,0,0,3"
                                             ToolTip="去门牌看过了，没中（抽签金已领回）。确认后从关注里清除"
                                             Command="{Binding DataContext.ConfirmLostCommand,
                                                 RelativeSource={RelativeSource AncestorType=ListBox}}"
