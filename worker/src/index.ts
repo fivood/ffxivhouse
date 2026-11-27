@@ -97,6 +97,8 @@ interface WatchItem {
   won?: boolean;
   /** 哪个角色报的名（插件报上来的角色名）。看结果、领抽签金都得换回那个角色去门牌 */
   who?: string;
+  /** 地块类型（售楼数据的 RegionType：1=部队 2=个人 0=都行）。中签买下后房子就下架了，得趁还在售时记住 */
+  region?: number;
 }
 
 const AUTO_LOCKED = '这套是游戏里报名自动记的，确认开奖结果（落选/中签）后会自动清除，不能手动删或改';
@@ -1516,6 +1518,15 @@ async function runReminders(env: Env, fullScan: boolean): Promise<void> {
       const sales = salesByServer.get(w.server);
       if (w.won && sales && !sales.some(h => h.Area === w.area && h.Slot === w.slot && h.ID === w.id)) {
         dirty = true;
+        // 买下了就是自己的房：自动登记进「我的房产」，45 天从现在起算。
+        // 部队区的必是部队房；「部队/个人」都行的区先当个人房，进屋时插件会按实际改过来
+        sub.homes ??= [];
+        if (!sub.homes.some(h => samePlot(h, w))) {
+          const home: HomeEntry = { server: w.server, area: w.area, slot: w.slot, id: w.id,
+            label: w.who || '我的房', lastEnteredAt: nowSec, fired: [] };
+          sub.homes.push(home);
+          if (w.region === 1) await setShared(env, sub.id!, home, true);
+        }
         continue;
       }
       if (!w.resultsEnd || nowSec < w.resultsEnd) { ongoing.push(w); continue; }
@@ -1560,6 +1571,7 @@ async function runReminders(env: Env, fullScan: boolean): Promise<void> {
       const house = salesByServer.get(w.server)
         ?.find(h => h.Area === w.area && h.Slot === w.slot && h.ID === w.id);
       if (!house) continue;
+      if (w.mode === 1 && w.region !== house.RegionType) { w.region = house.RegionType; dirty = true; }
 
       const phase = getPhase(house, nowSec);
       wake(phase.end);   // 换阶段时重算
@@ -2163,13 +2175,30 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
   }
 
   if (path === '/api/entered' && request.method === 'POST') {
-    const body = (await request.json()) as { u?: number; k?: string; server?: number; area?: number; slot?: number; id?: number; date?: string };
+    const body = (await request.json()) as { u?: number; k?: string; server?: number; area?: number; slot?: number; id?: number; date?: string;
+      kind?: string; who?: string };
     const chatId = await checkAuthBody(env, body);
     if (chatId == null) return json({ error: '未绑定或令牌无效' }, 401);
     const sub = await getSub(env, chatId);
-    const home = (sub.homes ?? []).find(h =>
+    let home = (sub.homes ?? []).find(h =>
       h.server === body.server && h.area === body.area && h.slot === body.slot && h.id === body.id);
+    // kind 是插件在屋里读出来的：这套是本人的个人房（personal）还是本人部队的房（fc）。
+    // 有它就说明确实是自己名下的——没登记就直接登记上，角色名当备注
+    let added = false;
+    if (!home && (body.kind === 'fc' || body.kind === 'personal')) {
+      const { server, area, slot, id } = body;
+      if (typeof server !== 'number' || typeof area !== 'number' || typeof slot !== 'number' || typeof id !== 'number'
+        || !ALL_SERVERS.some(s => s.id === server) || area < 0 || area > 4 || slot < 0 || slot > 29 || id < 1 || id > 60) {
+        return json({ error: '参数无效' }, 400);
+      }
+      home = { server, area, slot, id, label: (body.who ?? '').slice(0, 16) || '我的房', lastEnteredAt: 0, fired: [] };
+      (sub.homes ??= []).push(home);
+      added = true;
+    }
     if (!home) return json({ error: '未找到该房产' }, 404);
+    // 部队房/个人房以游戏里读到的为准（手动设错、或者中签时按区猜的，进一次屋就改过来）
+    if (body.kind === 'fc' && !home.shared) await setShared(env, chatId, home, true);
+    if (body.kind === 'personal' && home.shared) await setShared(env, chatId, home, false);
 
     // 可选补签日期（YYYY-MM-DD），按日本时间当天 00:00 起算（游戏就是这么数天的）
     const day = body.date ? parseDayStart(body.date) : null;
@@ -2178,7 +2207,7 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
     home.fired = [];
     await saveSub(env, sub);
     await shareEntered(env, chatId, home, home.lastEnteredAt);
-    return json({ ok: true });
+    return json({ ok: true, added, shared: !!home.shared });
   }
 
   if (path === '/api/demolished' && request.method === 'POST') {
